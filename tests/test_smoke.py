@@ -226,6 +226,17 @@ def test_qanda_missing_section_returns_404(client):
     assert resp.status_code == 404
 
 
+def test_sections_list(client):
+    resp = client.get('/api/sections')
+    assert resp.status_code == 200
+    data = resp.get_json()
+    assert data['success'] is True
+    assert data['sections'] == [
+        {'name': 'base', 'total': 2},
+        {'name': 'kubernetes', 'total': 2},
+    ]
+
+
 def test_section_name_is_sanitized(client):
     # попытка выйти за пределы директории — должна отбиться 404
     resp = client.get('/qanda/..%2Fetc%2Fpasswd')

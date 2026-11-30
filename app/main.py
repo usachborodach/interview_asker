@@ -146,6 +146,21 @@ def all_qanda_section(section):
     return jsonify(get_section_items(section))
 
 
+@main_bp.route('/api/sections')
+@limiter.limit("60 per minute")
+def sections_list():
+    try:
+        sections = [{'name': s, 'total': len(get_section_items(s))}
+                    for s in list_sections()]
+    except Exception:
+        logger.exception("Error on /api/sections")
+        return jsonify({
+            'success': False,
+            'message': 'Не удалось прочитать разделы',
+        }), 503
+    return jsonify({'success': True, 'sections': sections})
+
+
 # ---------- ML/RAG handbook ----------
 
 @main_bp.route('/Drewz1312-ml')
