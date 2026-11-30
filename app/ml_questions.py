@@ -55,14 +55,11 @@ def _parse(content: str) -> list[dict]:
 def load() -> list[dict]:
     path_str = current_app.config['ML_HANDBOOK_PATH']
     path = Path(path_str)
-    if not path.exists():
-        logger.warning("ML handbook не найден: %s", path_str)
-        return []
 
     try:
         mtime = path.stat().st_mtime
     except OSError:
-        logger.exception("Не удалось получить mtime: %s", path_str)
+        logger.warning("ML handbook недоступен: %s", path_str)
         return []
 
     key = (str(path), mtime)

@@ -156,12 +156,18 @@ Gunicorn запускает 2 воркера. У каждого свой кеш 
 | `GET` | `/api/<section>/random` | следующий вопрос из колоды раздела |
 | `GET` | `/api/<section>/back` | предыдущий вопрос из колоды раздела |
 | `GET` | `/qanda/<section>` | JSON раздела (включая `Drewz1312-ml`) |
-| `GET` | `/api/sections` | список разделов (включая `Drewz1312-ml`): `{success, sections: [{name, total}, …]}` |
+| `GET` | `/api/sections` | список разделов (включая `Drewz1312-ml`): `{success, sections: [{name, total, hash}, …]}` |
 | `GET` | `/Drewz1312-ml` | HTML-страница ML/RAG-справочника |
 | `GET` | `/api/ml/random` | следующий из колоды справочника: `{success, id, category, question, answer, position}` |
 | `GET` | `/api/ml/back` | предыдущий из колоды справочника |
 
 `/api/ml/random` и `/api/Drewz1312-ml/random` — одна и та же колода (общая позиция в сессии).
+
+`hash` в `/api/sections` — детерминированный SHA-256 от содержимого раздела
+(`id` + `category` + `question` + `answer`, отсортированные по имени файла).
+Мобильному клиенту достаточно сравнить его со сохранённым, чтобы понять,
+нужно ли перезаливать раздел через `/qanda/<section>`. Хэш не зависит от
+`mtime` и переездов сервера — меняется только при реальном изменении вопросов.
 
 Пример:
 

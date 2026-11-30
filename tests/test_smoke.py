@@ -239,11 +239,34 @@ def test_sections_list(client):
     assert resp.status_code == 200
     data = resp.get_json()
     assert data['success'] is True
-    assert data['sections'] == [
-        {'name': 'Drewz1312-ml', 'total': 3},
-        {'name': 'base', 'total': 2},
-        {'name': 'kubernetes', 'total': 2},
-    ]
+    assert len(data['sections']) == 3
+    by_name = {s['name']: s for s in data['sections']}
+    assert by_name['base']['total'] == 2
+    assert by_name['kubernetes']['total'] == 2
+    assert by_name['Drewz1312-ml']['total'] == 3
+    for s in data['sections']:
+        assert len(s['hash']) == 64
+        assert all(c in '0123456789abcdef' for c in s['hash'])
+    # хэши разных разделов различаются
+    assert len({s['hash'] for s in data['sections']}) == 3
+
+
+def test_sections_hash_is_stable_and_tracks_changes(client, tmp_path):
+    def hashes():
+        return {s['name']: s['hash']
+                for s in client.get('/api/sections').get_json()['sections']}
+
+    first = hashes()
+    assert hashes() == first  # стабильно между запросами
+
+    # правка файла раздела меняет только его хэш
+    (tmp_path / 'base' / 'new.md').write_text(
+        "# Новый вопрос\n- ответ\n", encoding='utf-8',
+    )
+    second = hashes()
+    assert second['base'] != first['base']
+    assert second['kubernetes'] == first['kubernetes']
+    assert second['Drewz1312-ml'] == first['Drewz1312-ml']
 
 
 def test_ml_available_as_api_section(client):

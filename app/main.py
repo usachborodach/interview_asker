@@ -6,10 +6,12 @@ from .extensions import limiter
 from .deck import advance
 from .questions import (
     MAIN_SECTION,
+    items_hash,
     list_sections,
     section_exists,
     get_section_items,
     get_section_version,
+    get_section_hash,
     get_main_items,
     get_main_version,
     count_main_questions,
@@ -180,10 +182,13 @@ def all_qanda_section(section):
 @limiter.limit("60 per minute")
 def sections_list():
     try:
-        sections = [{'name': s, 'total': len(get_section_items(s))}
+        sections = [{'name': s,
+                     'total': len(get_section_items(s)),
+                     'hash': get_section_hash(s)}
                     for s in list_sections()]
         sections.append({'name': ML_SECTION,
-                         'total': count_ml_questions()})
+                         'total': count_ml_questions(),
+                         'hash': items_hash(ml_load())})
         sections.sort(key=lambda s: s['name'])
     except Exception:
         logger.exception("Error on /api/sections")

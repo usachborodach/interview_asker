@@ -19,6 +19,7 @@
 Если заголовка в файле нет, вопросом служит имя файла без расширения.
 Раздел «main» (корневые `/`, `/api/random`, `/qanda`) — это MAIN_SECTION.
 """
+import hashlib
 import logging
 import random
 import re
@@ -36,6 +37,9 @@ _HEADER_RE = re.compile(r'^#\s+(.+?)\s*$')
 
 # Кеш на процесс: путь -> (mtime, size, item)
 _cache: dict[str, tuple[float, int, dict]] = {}
+
+# Кеш на процесс: раздел -> (version, hash)
+_hash_cache: dict[str, tuple[str, str]] = {}
 
 
 def _qanda_dir() -> Path:
@@ -110,6 +114,34 @@ def _section_items(section: str) -> list[dict]:
         if item is not None:
             items.append(item)
     return items
+
+
+def items_hash(items: list[dict]) -> str:
+    """Детерминированный SHA-256 от содержимого списка вопросов.
+
+    Считается от нормализованных полей (id, category, question, answer),
+    а не от сырых байт файлов — не зависит от перезаездов/переустановок.
+    Клиенты (например, android-приложение) сравнивают хэш со сохранённым,
+    чтобы понять, нужно ли обновлять раздел.
+    """
+    h = hashlib.sha256()
+    for item in items:
+        for key in ('id', 'category', 'question', 'answer'):
+            h.update(str(item.get(key, '')).encode('utf-8'))
+            h.update(b'\0')
+        h.update(b'\0\0')
+    return h.hexdigest()
+
+
+def get_section_hash(section: str) -> str:
+    """Хэш раздела; кеш до изменения любого файла раздела."""
+    version = get_section_version(section)
+    cached = _hash_cache.get(section)
+    if cached and cached[0] == version:
+        return cached[1]
+    digest = items_hash(_section_items(section))
+    _hash_cache[section] = (version, digest)
+    return digest
 
 
 def _version_of(files: list[Path]) -> str:
