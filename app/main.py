@@ -16,11 +16,22 @@ from .questions import (
 from .ml_questions import (
     count_ml_questions,
     get_ml_version,
-    _load as ml_load,
+    load as ml_load,
 )
 
 logger = logging.getLogger(__name__)
 main_bp = Blueprint('main', __name__)
+
+# ML-справочник — «виртуальный» раздел с собственным источником вопросов
+ML_SECTION = 'Drewz1312-ml'
+
+
+def _section_source(section: str) -> tuple[list[dict], str, str]:
+    """(вопросы, версия, ключ колоды) для раздела QANDA_DIR или ML-справочника."""
+    if section == ML_SECTION:
+        return ml_load(), get_ml_version(), 'ml'
+    return (get_section_items(section), get_section_version(section),
+            f'qanda:{section}')
 
 
 def _deck_response(result: dict):
@@ -76,8 +87,8 @@ def back_question():
 @limiter.limit("60 per minute")
 def section_random(section):
     try:
-        result = advance(get_section_items(section), get_section_version(section),
-                         f'qanda:{section}', +1)
+        items, version, key = _section_source(section)
+        result = advance(items, version, key, +1)
     except Exception:
         logger.exception("Error on /api/%s/random", section)
         return jsonify({
@@ -93,8 +104,8 @@ def section_random(section):
 @limiter.limit("60 per minute")
 def section_back(section):
     try:
-        result = advance(get_section_items(section), get_section_version(section),
-                         f'qanda:{section}', -1)
+        items, version, key = _section_source(section)
+        result = advance(items, version, key, -1)
     except Exception:
         logger.exception("Error on /api/%s/back", section)
         return jsonify({
@@ -152,6 +163,9 @@ def sections_list():
     try:
         sections = [{'name': s, 'total': len(get_section_items(s))}
                     for s in list_sections()]
+        sections.append({'name': ML_SECTION,
+                         'total': count_ml_questions()})
+        sections.sort(key=lambda s: s['name'])
     except Exception:
         logger.exception("Error on /api/sections")
         return jsonify({

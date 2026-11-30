@@ -52,7 +52,7 @@ def _parse(content: str) -> list[dict]:
     return items
 
 
-def _load() -> list[dict]:
+def load() -> list[dict]:
     path_str = current_app.config['ML_HANDBOOK_PATH']
     path = Path(path_str)
     if not path.exists():
@@ -93,11 +93,11 @@ def get_ml_version() -> str:
 
 
 def count_ml_questions() -> int:
-    return len(_load())
+    return len(load())
 
 
 def get_random_ml_question() -> dict | None:
-    items = _load()
+    items = load()
     if not items:
         return None
     return random.choice(items)

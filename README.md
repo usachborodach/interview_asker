@@ -156,10 +156,12 @@ Gunicorn запускает 2 воркера. У каждого свой кеш 
 | `GET` | `/api/<section>/random` | следующий вопрос из колоды раздела |
 | `GET` | `/api/<section>/back` | предыдущий вопрос из колоды раздела |
 | `GET` | `/qanda/<section>` | JSON раздела |
-| `GET` | `/api/sections` | список разделов: `{success, sections: [{name, total}, …]}` |
+| `GET` | `/api/sections` | список разделов (включая `Drewz1312-ml`): `{success, sections: [{name, total}, …]}` |
 | `GET` | `/Drewz1312-ml` | HTML-страница ML/RAG-справочника |
 | `GET` | `/api/ml/random` | следующий из колоды справочника: `{success, id, category, question, answer, position}` |
 | `GET` | `/api/ml/back` | предыдущий из колоды справочника |
+
+`/api/ml/random` и `/api/Drewz1312-ml/random` — одна и та же колода (общая позиция в сессии).
 
 Пример:
 

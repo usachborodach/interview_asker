@@ -232,9 +232,26 @@ def test_sections_list(client):
     data = resp.get_json()
     assert data['success'] is True
     assert data['sections'] == [
+        {'name': 'Drewz1312-ml', 'total': 3},
         {'name': 'base', 'total': 2},
         {'name': 'kubernetes', 'total': 2},
     ]
+
+
+def test_ml_available_as_api_section(client):
+    resp = client.get('/api/Drewz1312-ml/random')
+    assert resp.status_code == 200
+    data = resp.get_json()
+    assert data['success'] is True
+    assert data['category'] in ('RAG', 'Python', 'ML')
+
+    # одна колода с /api/ml/random: «назад» возвращает предыдущий вопрос
+    first = data['question']
+    second = client.get('/api/ml/random').get_json()
+    assert second['question'] != first
+    back = client.get('/api/Drewz1312-ml/back').get_json()
+    assert back['question'] == first
+    assert back['position'] == 0
 
 
 def test_section_name_is_sanitized(client):
