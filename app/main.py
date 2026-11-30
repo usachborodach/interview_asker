@@ -155,13 +155,15 @@ def section_index(section):
                            sections=_sections_nav(), active=section)
 
 
-@main_bp.route('/qanda')
+# ---------- полные выгрузки вопросов ----------
+
+@main_bp.route('/api/full-section')
 @limiter.limit("30 per minute")
-def all_qanda():
+def full_section_main():
     try:
         items = get_main_items()
     except Exception:
-        logger.exception("Error on /qanda")
+        logger.exception("Error on /api/full-section")
         return jsonify({
             'success': False,
             'message': 'Не удалось прочитать вопросы',
@@ -169,9 +171,9 @@ def all_qanda():
     return jsonify(items)
 
 
-@main_bp.route('/qanda/<section>')
+@main_bp.route('/api/full-section/<section>')
 @limiter.limit("30 per minute")
-def all_qanda_section(section):
+def full_section(section):
     if section != ML_SECTION and not section_exists(section):
         abort(404)
     items, _, _ = _section_source(section)

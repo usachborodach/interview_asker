@@ -17,7 +17,7 @@
     - ...
 
 Если заголовка в файле нет, вопросом служит имя файла без расширения.
-Раздел «main» (корневые `/`, `/api/random`, `/qanda`) — это MAIN_SECTION.
+Раздел «main» (корневые `/`, `/api/random`, `/api/full-section`) — это MAIN_SECTION.
 """
 import hashlib
 import logging

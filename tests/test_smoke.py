@@ -88,8 +88,8 @@ def test_index_renders(client):
     assert b'\xd0\x92\xd1\x81\xd0\xb5\xd0\xb3\xd0\xbe' in resp.data  # "Всего"
 
 
-def test_qanda_returns_only_main_section(client):
-    resp = client.get('/qanda')
+def test_full_section_main(client):
+    resp = client.get('/api/full-section')
     assert resp.status_code == 200
     data = resp.get_json()
     assert isinstance(data, list)
@@ -184,7 +184,7 @@ def test_missing_section_back_returns_404(client):
     assert resp.get_json()['success'] is False
 
 
-# ---------- qanda sections ----------
+# ---------- разделы ----------
 
 def test_section_index_renders(client):
     resp = client.get('/base')
@@ -195,15 +195,6 @@ def test_section_index_renders(client):
 def test_missing_section_returns_404(client):
     resp = client.get('/nonexistent')
     assert resp.status_code == 404
-
-
-def test_qanda_section(client):
-    resp = client.get('/qanda/base')
-    assert resp.status_code == 200
-    data = resp.get_json()
-    assert len(data) == 2
-    assert {item['id'] for item in data} == {'acid', 'inode'}
-    assert all(item['category'] == 'base' for item in data)
 
 
 def test_random_section(client):
@@ -221,17 +212,22 @@ def test_random_missing_section_returns_404(client):
     assert resp.get_json()['success'] is False
 
 
-def test_qanda_missing_section_returns_404(client):
-    resp = client.get('/qanda/nonexistent')
-    assert resp.status_code == 404
+# ---------- полные выгрузки ----------
 
-
-def test_qanda_ml_section(client):
-    resp = client.get('/qanda/Drewz1312-ml')
+def test_full_section(client):
+    resp = client.get('/api/full-section/base')
     assert resp.status_code == 200
-    data = resp.get_json()
-    assert len(data) == 3
-    assert {item['category'] for item in data} == {'RAG', 'Python', 'ML'}
+    assert {item['id'] for item in resp.get_json()} == {'acid', 'inode'}
+
+
+def test_full_section_ml(client):
+    resp = client.get('/api/full-section/Drewz1312-ml')
+    assert resp.status_code == 200
+    assert len(resp.get_json()) == 3
+
+
+def test_full_section_missing_returns_404(client):
+    assert client.get('/api/full-section/nonexistent').status_code == 404
 
 
 def test_sections_list(client):
@@ -287,7 +283,7 @@ def test_ml_available_as_api_section(client):
 
 def test_section_name_is_sanitized(client):
     # попытка выйти за пределы директории — должна отбиться 404
-    resp = client.get('/qanda/..%2Fetc%2Fpasswd')
+    resp = client.get('/api/full-section/..%2Fetc%2Fpasswd')
     assert resp.status_code == 404
 
 

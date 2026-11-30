@@ -18,11 +18,11 @@
   ```
 
 - «main» — раздел `kubernetes` (`MAIN_SECTION` в `app/questions.py`),
-  он питает `/`, `/api/random`, `/qanda`.
+  он питает `/`, `/api/random`, `/api/full-section`.
 - Любой каталог `<name>` автоматически доступен как раздел:
   - HTML-страница: `/<name>` (например, `/base`)
   - вопросы из колоды: `/api/<name>/random` и `/api/<name>/back`
-  - JSON-выгрузка: `/qanda/<name>`
+  - JSON-выгрузка: `/api/full-section/<name>`
 - Файлы кешируются в памяти процесса: перечитываются только при изменении
   `mtime` или размера. БД не используется.
 - UI рендерит ответ инлайн (markdown → HTML через `marked.js` на клиенте).
@@ -41,7 +41,7 @@
 - API: `random` отдаёт следующий вопрос и `position`, `back` — предыдущий.
 
 Дополнительно есть отдельная страница `/Drewz1312-ml` — справочник по ML/RAG
-из файла `ML_HANDBOOK_PATH`. В `/qanda` и `/qanda/<section>` его вопросы
+из файла `ML_HANDBOOK_PATH`. В `/api/full-section` его вопросы
 **не попадают** — это независимый источник.
 
 ## Формат файла
@@ -151,11 +151,11 @@ Gunicorn запускает 2 воркера. У каждого свой кеш 
 | `GET` | `/` | HTML, вопросы раздела `kubernetes` |
 | `GET` | `/api/random` | следующий вопрос из колоды `kubernetes`: `{success, id, category, question, answer, position}` |
 | `GET` | `/api/back` | предыдущий вопрос колоды `kubernetes` (на первом — остаётся на нём) |
-| `GET` | `/qanda` | все из `kubernetes`: `[{id, category, question, answer}, …]` |
+| `GET` | `/api/full-section` | все из `kubernetes`: `[{id, category, question, answer}, …]` |
 | `GET` | `/<section>` | HTML-страница раздела (каталог `<section>/` должен существовать) |
 | `GET` | `/api/<section>/random` | следующий вопрос из колоды раздела |
 | `GET` | `/api/<section>/back` | предыдущий вопрос из колоды раздела |
-| `GET` | `/qanda/<section>` | JSON раздела (включая `Drewz1312-ml`) |
+| `GET` | `/api/full-section/<section>` | полный JSON раздела (включая `Drewz1312-ml`) |
 | `GET` | `/api/sections` | список разделов (включая `Drewz1312-ml`): `{success, sections: [{name, total, hash}, …]}` |
 | `GET` | `/Drewz1312-ml` | HTML-страница ML/RAG-справочника |
 | `GET` | `/api/ml/random` | следующий из колоды справочника: `{success, id, category, question, answer, position}` |
@@ -166,16 +166,15 @@ Gunicorn запускает 2 воркера. У каждого свой кеш 
 `hash` в `/api/sections` — детерминированный SHA-256 от содержимого раздела
 (`id` + `category` + `question` + `answer`, отсортированные по имени файла).
 Мобильному клиенту достаточно сравнить его со сохранённым, чтобы понять,
-нужно ли перезаливать раздел через `/qanda/<section>`. Хэш не зависит от
+нужно ли перезаливать раздел через `/api/full-section/<section>`. Хэш не зависит от
 `mtime` и переездов сервера — меняется только при реальном изменении вопросов.
 
 Пример:
 
 ```bash
-curl -s https://interviewasker.usachborodach.ru/qanda | jq 'length'
-# 154
+curl -s https://interviewasker.usachborodach.ru/api/sections | jq '.sections[] | {name, hash}'
 
-curl -s https://interviewasker.usachborodach.ru/qanda/base | jq '.[0]'
+curl -s https://interviewasker.usachborodach.ru/api/full-section/base | jq '.[0]'
 # {"question": "Аббревиатура ACID, как расшифровывается?", "answer": "- ...",
 #  "id": "acid", "category": "base"}
 
@@ -187,11 +186,11 @@ curl -s https://interviewasker.usachborodach.ru/api/ml/random | jq
 #  "question": "Как работает техника HyDE...", "answer": "1. ..."}
 ```
 
-Порядок в `/qanda` и `/qanda/<section>` — по разделам, внутри раздела по имени файла.
+Порядок в `/api/full-section` и `/api/full-section/<section>` — по разделам, внутри раздела по имени файла.
 
 ## Роутинг: важное
 
-- `/<section>` — единственный динамический шаблон. Он не перекрывает `/qanda`,
+- `/<section>` — единственный динамический шаблон. Он не перекрывает
   `/Drewz1312-ml` и `/api/...` — Werkzeug отдаёт приоритет статическим сегментам.
 - Имя раздела валидируется регуляркой `[A-Za-z0-9_-]+`, так что `../etc/passwd`
   и подобное отбивается с `404` ещё до любого обращения к файловой системе.
