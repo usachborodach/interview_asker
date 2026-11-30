@@ -268,6 +268,36 @@ def test_section_name_is_sanitized(client):
     assert resp.status_code == 404
 
 
+# ---------- переключатель разделов ----------
+
+def _nav_buttons(resp) -> str:
+    html = resp.data.decode('utf-8')
+    start = html.index('aria-label="Разделы"')
+    end = html.index('</div>', start)
+    return html[start:end]
+
+
+def test_sections_nav_on_index(client):
+    # на главной выбран kubernetes, остальные — обычные ссылки
+    nav = _nav_buttons(client.get('/'))
+    assert 'href="/base"' in nav
+    assert 'href="/Drewz1312-ml"' in nav
+    assert nav.count('btn-outline-primary') == 1
+    assert 'btn-outline-primary">\n        kubernetes' in nav
+
+
+def test_sections_nav_active_on_section(client):
+    nav = _nav_buttons(client.get('/base'))
+    assert nav.count('btn-outline-primary') == 1
+    assert 'btn-outline-primary">\n        base' in nav
+
+
+def test_sections_nav_on_ml_page(client):
+    nav = _nav_buttons(client.get('/Drewz1312-ml'))
+    assert nav.count('btn-outline-primary') == 1
+    assert 'btn-outline-primary">\n        Drewz1312-ml' in nav
+
+
 # ---------- ML handbook ----------
 
 def test_ml_parser_ignores_preamble_and_strips_separators():

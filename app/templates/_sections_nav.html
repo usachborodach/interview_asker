@@ -1,0 +1,8 @@
+<div class="btn-group flex-wrap" role="group" aria-label="Разделы">
+    {% for s in sections %}
+    <a href="{{ s.url }}"
+       class="btn btn-sm {{ 'btn-outline-primary' if s.name == active else 'btn-outline-secondary' }}">
+        {{ s.name }}
+    </a>
+    {% endfor %}
+</div>

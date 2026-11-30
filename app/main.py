@@ -5,6 +5,7 @@ from flask import Blueprint, render_template, jsonify, abort
 from .extensions import limiter
 from .deck import advance
 from .questions import (
+    MAIN_SECTION,
     list_sections,
     section_exists,
     get_section_items,
@@ -32,6 +33,21 @@ def _section_source(section: str) -> tuple[list[dict], str, str]:
         return ml_load(), get_ml_version(), 'ml'
     return (get_section_items(section), get_section_version(section),
             f'qanda:{section}')
+
+
+def _sections_nav() -> list[dict]:
+    """Разделы для переключателя в навбаре: имя + ссылка."""
+    names = sorted(set(list_sections()) | {MAIN_SECTION, ML_SECTION})
+    items = []
+    for name in names:
+        if name == MAIN_SECTION:
+            url = '/'
+        elif name == ML_SECTION:
+            url = f'/{ML_SECTION}'
+        else:
+            url = f'/{name}'
+        items.append({'name': name, 'url': url})
+    return items
 
 
 def _deck_response(result: dict):
@@ -124,7 +140,8 @@ def index():
     except Exception:
         logger.exception("Error loading main questions")
         total = 0
-    return render_template('index.html', total=total, section=None)
+    return render_template('index.html', total=total, section=None,
+                           sections=_sections_nav(), active=MAIN_SECTION)
 
 
 @main_bp.route('/<section>')
@@ -132,7 +149,8 @@ def section_index(section):
     if not section_exists(section):
         abort(404)
     items = get_section_items(section)
-    return render_template('index.html', total=len(items), section=section)
+    return render_template('index.html', total=len(items), section=section,
+                           sections=_sections_nav(), active=section)
 
 
 @main_bp.route('/qanda')
@@ -185,7 +203,8 @@ def ml_index():
     except Exception:
         logger.exception("Error loading ML handbook")
         total = 0
-    return render_template('ml_index.html', total=total)
+    return render_template('ml_index.html', total=total,
+                           sections=_sections_nav(), active=ML_SECTION)
 
 
 @main_bp.route('/api/ml/random')

@@ -5,6 +5,8 @@
 {% block extra_css %}
     .navbar { background-color: #2d2d2d !important; border-bottom: 1px solid #3a3a3a; }
     .navbar-brand, .navbar-text { color: #e0e0e0 !important; }
+    .navbar-brand a { color: inherit; text-decoration: none; }
+    .navbar-brand a:hover { color: #6ea8fe; }
 
     body { min-height: 100vh; }
 
@@ -86,9 +88,12 @@
 
 {% block body %}
 <nav class="navbar navbar-expand-lg">
-    <div class="container-fluid">
-        <span class="navbar-brand">ML/RAG Interview Handbook</span>
-        <div class="d-flex align-items-center">
+    <div class="container-fluid flex-wrap gap-2">
+        <span class="navbar-brand">
+            <a href="/">interview_asker</a> / Drewz1312-ml
+        </span>
+        {% include '_sections_nav.html' %}
+        <div class="d-flex align-items-center ms-auto">
             <span class="navbar-text me-3 counter">Всего вопросов: {{ total }}</span>
         </div>
     </div>
