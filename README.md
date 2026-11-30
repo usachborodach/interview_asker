@@ -155,7 +155,7 @@ Gunicorn запускает 2 воркера. У каждого свой кеш 
 | `GET` | `/<section>` | HTML-страница раздела (каталог `<section>/` должен существовать) |
 | `GET` | `/api/<section>/random` | следующий вопрос из колоды раздела |
 | `GET` | `/api/<section>/back` | предыдущий вопрос из колоды раздела |
-| `GET` | `/qanda/<section>` | JSON раздела |
+| `GET` | `/qanda/<section>` | JSON раздела (включая `Drewz1312-ml`) |
 | `GET` | `/api/sections` | список разделов (включая `Drewz1312-ml`): `{success, sections: [{name, total}, …]}` |
 | `GET` | `/Drewz1312-ml` | HTML-страница ML/RAG-справочника |
 | `GET` | `/api/ml/random` | следующий из колоды справочника: `{success, id, category, question, answer, position}` |

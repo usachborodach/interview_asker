@@ -226,6 +226,14 @@ def test_qanda_missing_section_returns_404(client):
     assert resp.status_code == 404
 
 
+def test_qanda_ml_section(client):
+    resp = client.get('/qanda/Drewz1312-ml')
+    assert resp.status_code == 200
+    data = resp.get_json()
+    assert len(data) == 3
+    assert {item['category'] for item in data} == {'RAG', 'Python', 'ML'}
+
+
 def test_sections_list(client):
     resp = client.get('/api/sections')
     assert resp.status_code == 200

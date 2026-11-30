@@ -152,9 +152,10 @@ def all_qanda():
 @main_bp.route('/qanda/<section>')
 @limiter.limit("30 per minute")
 def all_qanda_section(section):
-    if not section_exists(section):
+    if section != ML_SECTION and not section_exists(section):
         abort(404)
-    return jsonify(get_section_items(section))
+    items, _, _ = _section_source(section)
+    return jsonify(items)
 
 
 @main_bp.route('/api/sections')
