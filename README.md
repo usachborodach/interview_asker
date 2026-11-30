@@ -17,7 +17,8 @@
       pod.md
   ```
 
-- «main» — это объединение всех разделов, оно питает `/`, `/api/random`, `/qanda`.
+- «main» — раздел `kubernetes` (`MAIN_SECTION` в `app/questions.py`),
+  он питает `/`, `/api/random`, `/qanda`.
 - Любой каталог `<name>` автоматически доступен как раздел:
   - HTML-страница: `/<name>` (например, `/base`)
   - вопросы из колоды: `/api/<name>/random` и `/api/<name>/back`
@@ -104,7 +105,7 @@ python3 -c "import secrets; print(secrets.token_hex(32))"
 
 ```bash
 flask --app wsgi list-sections           # перечислить разделы + число вопросов
-flask --app wsgi count-questions         # всего по всем разделам
+flask --app wsgi count-questions         # основной раздел (kubernetes)
 flask --app wsgi count-questions base    # только base
 flask --app wsgi show-random             # случайный изо всех разделов
 flask --app wsgi show-random base        # случайный из base
@@ -147,10 +148,10 @@ Gunicorn запускает 2 воркера. У каждого свой кеш 
 
 | Метод | Путь | Что отдаёт |
 |---|---|---|
-| `GET` | `/` | HTML, вопросы из всех разделов |
-| `GET` | `/api/random` | следующий вопрос из общей колоды (все разделы): `{success, id, category, question, answer, position}` |
-| `GET` | `/api/back` | предыдущий вопрос общей колоды (на первом — остаётся на нём) |
-| `GET` | `/qanda` | все вопросы: `[{id, category, question, answer}, …]` |
+| `GET` | `/` | HTML, вопросы раздела `kubernetes` |
+| `GET` | `/api/random` | следующий вопрос из колоды `kubernetes`: `{success, id, category, question, answer, position}` |
+| `GET` | `/api/back` | предыдущий вопрос колоды `kubernetes` (на первом — остаётся на нём) |
+| `GET` | `/qanda` | все из `kubernetes`: `[{id, category, question, answer}, …]` |
 | `GET` | `/<section>` | HTML-страница раздела (каталог `<section>/` должен существовать) |
 | `GET` | `/api/<section>/random` | следующий вопрос из колоды раздела |
 | `GET` | `/api/<section>/back` | предыдущий вопрос из колоды раздела |

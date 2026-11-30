@@ -79,7 +79,7 @@ def client(app):
     return app.test_client()
 
 
-# ---------- объединённая колода (main = все разделы) ----------
+# ---------- основная колода (main = раздел MAIN_SECTION) ----------
 
 def test_index_renders(client):
     resp = client.get('/')
@@ -88,18 +88,17 @@ def test_index_renders(client):
     assert b'\xd0\x92\xd1\x81\xd0\xb5\xd0\xb3\xd0\xbe' in resp.data  # "Всего"
 
 
-def test_qanda_returns_all_sections(client):
+def test_qanda_returns_only_main_section(client):
     resp = client.get('/qanda')
     assert resp.status_code == 200
     data = resp.get_json()
     assert isinstance(data, list)
-    assert len(data) == 4
+    assert len(data) == 2
     qs = {item['question'] for item in data}
-    assert {'Аббревиатура ACID, как расшифровывается?', 'Что такое inode?',
-            'Что такое pod?', 'keepalived'} <= qs
+    assert {'Что такое pod?', 'keepalived'} == qs
     for item in data:
         assert set(item.keys()) == {'question', 'answer', 'id', 'category'}
-        assert item['category'] in ('base', 'kubernetes')
+        assert item['category'] == 'kubernetes'
 
 
 def test_random_main_returns_question_and_answer(client):
@@ -131,12 +130,12 @@ def test_code_block_header_is_not_a_question():
 # ---------- колода ----------
 
 def test_deck_no_repeats_until_wrapped(client):
-    # Всего 4 вопроса: за первый круг должны выдать все без повторов
-    seen = {client.get('/api/random').get_json()['question'] for _ in range(4)}
-    assert len(seen) == 4
-    # пятый — уже новый круг перемешанной колоды
-    fifth = client.get('/api/random').get_json()
-    assert fifth['position'] == 0
+    # В основной колоде (kubernetes) 2 вопроса: за круг должны выдать оба
+    seen = {client.get('/api/random').get_json()['question'] for _ in range(2)}
+    assert len(seen) == 2
+    # третий — уже новый круг перемешанной колоды
+    third = client.get('/api/random').get_json()
+    assert third['position'] == 0
 
 
 def test_deck_back_returns_previous_question(client):
@@ -161,8 +160,8 @@ def test_deck_rebuilt_when_file_changes(client, tmp_path):
     assert first['position'] == 0
     client.get('/api/random')  # углубляемся в колоду
 
-    # Новый файл в разделе — колода пересобирается, прогресс сбрасывается
-    (tmp_path / 'base' / 'tcp.md').write_text(
+    # Новый файл в основном разделе — колода пересобирается, прогресс сбрасывается
+    (tmp_path / 'kubernetes' / 'tcp.md').write_text(
         "# Что такое TCP?\n- Transport Control Protocol.\n", encoding='utf-8',
     )
     resp = client.get('/api/random').get_json()

@@ -17,7 +17,7 @@
     - ...
 
 Если заголовка в файле нет, вопросом служит имя файла без расширения.
-Раздел «main» — объединение всех разделов (собирается на лету).
+Раздел «main» (корневые `/`, `/api/random`, `/qanda`) — это MAIN_SECTION.
 """
 import logging
 import random
@@ -29,6 +29,9 @@ from flask import current_app
 logger = logging.getLogger(__name__)
 
 _SECTION_RE = re.compile(r'^[A-Za-z0-9_-]+$')
+
+# Раздел, который питает корневые эндпоинты
+MAIN_SECTION = 'kubernetes'
 _HEADER_RE = re.compile(r'^#\s+(.+?)\s*$')
 
 # Кеш на процесс: путь -> (mtime, size, item)
@@ -145,11 +148,8 @@ def get_section_items(section: str) -> list[dict]:
 
 
 def get_main_items() -> list[dict]:
-    """Объединённый список всех разделов — «основная колода»."""
-    items = []
-    for section in list_sections():
-        items.extend(_section_items(section))
-    return items
+    """«Основная колода» корневых эндпоинтов."""
+    return _section_items(MAIN_SECTION)
 
 
 def get_section_version(section: str) -> str:
@@ -158,8 +158,8 @@ def get_section_version(section: str) -> str:
 
 
 def get_main_version() -> str:
-    """Версия объединённой колоды (все разделы)."""
-    return '|'.join(s + '=' + get_section_version(s) for s in list_sections())
+    """Версия основной колоды."""
+    return get_section_version(MAIN_SECTION)
 
 
 def count_main_questions() -> int:
@@ -174,7 +174,4 @@ def get_random_section_question(section: str) -> dict | None:
 
 
 def get_random_main_question() -> dict | None:
-    items = get_main_items()
-    if not items:
-        return None
-    return random.choice(items)
+    return get_random_section_question(MAIN_SECTION)
