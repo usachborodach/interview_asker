@@ -10,6 +10,7 @@ from .questions import (
     get_section_items,
     get_section_version,
     get_main_items,
+    get_main_version,
     count_main_questions,
 )
 from .ml_questions import (
@@ -41,7 +42,7 @@ def _deck_response(result: dict):
 @limiter.limit("60 per minute")
 def random_question():
     try:
-        result = advance(get_main_items(), get_section_version('main'),
+        result = advance(get_main_items(), get_main_version(),
                          'qanda:main', +1)
     except Exception:
         logger.exception("Error on /api/random")
@@ -58,7 +59,7 @@ def random_question():
 @limiter.limit("60 per minute")
 def back_question():
     try:
-        result = advance(get_main_items(), get_section_version('main'),
+        result = advance(get_main_items(), get_main_version(),
                          'qanda:main', -1)
     except Exception:
         logger.exception("Error on /api/back")
@@ -127,7 +128,7 @@ def section_index(section):
 @limiter.limit("30 per minute")
 def all_qanda():
     try:
-        items = get_section_items('main')
+        items = get_main_items()
     except Exception:
         logger.exception("Error on /qanda")
         return jsonify({

@@ -1,17 +1,23 @@
-"""Вопросы из локальной директории с markdown-файлами.
+"""Вопросы из локальной директории markdown-файлов.
 
-Формат одного файла (например, base.md):
+Структура QANDA_DIR: по поддиректории на раздел, в ней по файлу на вопрос:
 
-    # Вопрос 1
-    Ответ 1 (markdown)
-    
-    ---
-    
-    # Вопрос 2
-    Ответ 2 (markdown)
+    qanda/
+      base/
+        acid.md
+        inode.md
+      kubernetes/
+        pod.md
+        ...
 
-Разделитель — `\\n\\n---\\n\\n`. Вопрос — первая строка блока,
-начинающаяся с `#`. Остальное — ответ.
+Формат одного файла: первая строка — заголовок с вопросом, остальное — ответ:
+
+    # Аббревиатура ACID, как расшифровывается?
+    - ключевые свойства транзакции
+    - ...
+
+Если заголовка в файле нет, вопросом служит имя файла без расширения.
+Раздел «main» — объединение всех разделов (собирается на лету).
 """
 import logging
 import random
@@ -22,43 +28,52 @@ from flask import current_app
 
 logger = logging.getLogger(__name__)
 
-_SEPARATOR = '\n\n---\n\n'
 _SECTION_RE = re.compile(r'^[A-Za-z0-9_-]+$')
+_HEADER_RE = re.compile(r'^#\s+(.+?)\s*$')
 
-# Кеш на процесс: путь -> (mtime, size, items)
-_cache: dict[str, tuple[float, int, list[dict]]] = {}
+# Кеш на процесс: путь -> (mtime, size, item)
+_cache: dict[str, tuple[float, int, dict]] = {}
 
 
 def _qanda_dir() -> Path:
     return Path(current_app.config['QANDA_DIR'])
 
 
-def _parse_content(content: str) -> list[dict]:
-    items = []
-    for raw in content.split(_SEPARATOR):
-        raw = raw.strip()
-        if not raw:
-            continue
-        lines = raw.split('\n', 1)
-        first = lines[0].strip()
-        if not first.startswith('#'):
-            continue
-        question = first.lstrip('#').strip()
-        answer = lines[1].strip() if len(lines) > 1 else ''
-        items.append({'question': question, 'answer': answer})
-    return items
+def _section_dir(section: str) -> Path:
+    return _qanda_dir() / section
 
 
 def _valid_section(section: str) -> bool:
     return bool(section) and bool(_SECTION_RE.match(section))
 
 
-def _load_file(path: Path) -> list[dict]:
+def _question_from_stem(stem: str) -> str:
+    return stem.replace('-', ' ').replace('_', ' ')
+
+
+def _parse_content(content: str, stem: str) -> dict:
+    """Один файл — один вопрос: заголовок `#` в первой строке, ответ — остальное."""
+    lines = content.split('\n')
+    question = _question_from_stem(stem)
+    answer = content
+    for i, line in enumerate(lines):
+        stripped = line.strip()
+        if not stripped:
+            continue
+        m = _HEADER_RE.match(stripped)
+        if m:
+            question = m.group(1)
+            answer = '\n'.join(lines[i + 1:])
+        break  # смотрим только первую непустую строку, «#» в коде — часть ответа
+    return {'question': question, 'answer': answer.strip()}
+
+
+def _load_file(path: Path, section: str) -> dict | None:
     try:
         st = path.stat()
     except OSError:
         logger.warning("Cannot stat %s", path)
-        return []
+        return None
 
     key = str(path)
     cached = _cache.get(key)
@@ -69,12 +84,43 @@ def _load_file(path: Path) -> list[dict]:
         content = path.read_text(encoding='utf-8')
     except (OSError, UnicodeDecodeError):
         logger.exception("Cannot read %s", path)
-        return []
+        return None
 
-    items = _parse_content(content)
-    _cache[key] = (st.st_mtime, st.st_size, items)
-    logger.info("Loaded %d questions from %s", len(items), path)
+    item = _parse_content(content, path.stem)
+    item['id'] = path.stem
+    item['category'] = section
+    _cache[key] = (st.st_mtime, st.st_size, item)
+    return item
+
+
+def _section_files(section: str) -> list[Path]:
+    d = _section_dir(section)
+    if not d.is_dir():
+        return []
+    return sorted(p for p in d.glob('*.md') if p.is_file())
+
+
+def _section_items(section: str) -> list[dict]:
+    items = []
+    for path in _section_files(section):
+        item = _load_file(path, section)
+        if item is not None:
+            items.append(item)
     return items
+
+
+def _version_of(files: list[Path]) -> str:
+    """Версия набора файлов; меняется при любом изменении состава или содержимого."""
+    if not files:
+        return ''
+    parts = []
+    for p in files:
+        try:
+            st = p.stat()
+        except OSError:
+            continue
+        parts.append(f'{p.name}:{st.st_mtime_ns}:{st.st_size}')
+    return '|'.join(parts)
 
 
 def list_sections() -> list[str]:
@@ -82,36 +128,38 @@ def list_sections() -> list[str]:
     if not d.exists():
         logger.warning("QANDA_DIR not found: %s", d)
         return []
-    return sorted(p.stem for p in d.glob('*.md') if p.is_file())
+    return sorted(p.name for p in d.iterdir()
+                  if p.is_dir() and any(p.glob('*.md')))
 
 
 def section_exists(section: str) -> bool:
     if not _valid_section(section):
         return False
-    return (_qanda_dir() / f'{section}.md').is_file()
+    return bool(_section_files(section))
 
 
 def get_section_items(section: str) -> list[dict]:
     if not _valid_section(section):
         return []
-    path = _qanda_dir() / f'{section}.md'
-    if not path.is_file():
-        return []
-    return _load_file(path)
+    return _section_items(section)
 
 
 def get_main_items() -> list[dict]:
-    return get_section_items('main')
+    """Объединённый список всех разделов — «основная колода»."""
+    items = []
+    for section in list_sections():
+        items.extend(_section_items(section))
+    return items
 
 
 def get_section_version(section: str) -> str:
-    """Версия файла раздела; меняется при любом обновлении источника."""
-    path = _qanda_dir() / f'{section}.md'
-    try:
-        st = path.stat()
-    except OSError:
-        return ''
-    return f'{st.st_mtime_ns}:{st.st_size}'
+    """Версия раздела; меняется при изменении любого файла раздела."""
+    return _version_of(_section_files(section))
+
+
+def get_main_version() -> str:
+    """Версия объединённой колоды (все разделы)."""
+    return '|'.join(s + '=' + get_section_version(s) for s in list_sections())
 
 
 def count_main_questions() -> int:
@@ -126,4 +174,7 @@ def get_random_section_question(section: str) -> dict | None:
 
 
 def get_random_main_question() -> dict | None:
-    return get_random_section_question('main')
+    items = get_main_items()
+    if not items:
+        return None
+    return random.choice(items)

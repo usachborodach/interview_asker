@@ -6,24 +6,30 @@ os.environ.setdefault('SECRET_KEY', 'test')
 import pytest
 
 
-MAIN_MD = """\
-# Что такое inode?
-- Inode — структура метаданных файла.
-
----
-
-# Что такое pod?
-- Pod — минимальная единица планирования.
+BASE_ACID = """\
+# Аббревиатура ACID, как расшифровывается?
+- atomicity
+- consistency
 """
 
-BASE_MD = """\
-# kubernetes. Что такое Deployment?
-- контроллер над ReplicaSet'ами.
+BASE_INODE = """\
+# Что такое inode?
+- Inode — структура метаданных файла.
+"""
 
----
+# Файл без заголовка — вопросом должно стать имя файла
+K8S_KEEPALIVED = """\
+Keepalived — это ПО для высокой доступности и балансировки.
+"""
 
-# kubernetes. Что такое pod?
-- минимальная единица планирования.
+K8S_POD = """\
+# Что такое pod?
+- Pod — минимальная единица планирования.
+
+```bash
+# комментарий в коде не должен считаться вопросом
+kubectl get pods
+```
 """
 
 ML_HANDBOOK = """\
@@ -47,8 +53,14 @@ GIL — Global Interpreter Lock.
 
 
 def _write_qanda(tmp_path: Path) -> str:
-    (tmp_path / 'main.md').write_text(MAIN_MD, encoding='utf-8')
-    (tmp_path / 'base.md').write_text(BASE_MD, encoding='utf-8')
+    base = tmp_path / 'base'
+    k8s = tmp_path / 'kubernetes'
+    base.mkdir()
+    k8s.mkdir()
+    (base / 'acid.md').write_text(BASE_ACID, encoding='utf-8')
+    (base / 'inode.md').write_text(BASE_INODE, encoding='utf-8')
+    (k8s / 'keepalived.md').write_text(K8S_KEEPALIVED, encoding='utf-8')
+    (k8s / 'pod.md').write_text(K8S_POD, encoding='utf-8')
     return str(tmp_path)
 
 
@@ -67,7 +79,7 @@ def client(app):
     return app.test_client()
 
 
-# ---------- qanda main ----------
+# ---------- объединённая колода (main = все разделы) ----------
 
 def test_index_renders(client):
     resp = client.get('/')
@@ -76,18 +88,18 @@ def test_index_renders(client):
     assert b'\xd0\x92\xd1\x81\xd0\xb5\xd0\xb3\xd0\xbe' in resp.data  # "Всего"
 
 
-def test_qanda_returns_only_main(client):
+def test_qanda_returns_all_sections(client):
     resp = client.get('/qanda')
     assert resp.status_code == 200
     data = resp.get_json()
     assert isinstance(data, list)
-    assert len(data) == 2
+    assert len(data) == 4
     qs = {item['question'] for item in data}
-    assert 'Что такое inode?' in qs
-    assert 'Что такое pod?' in qs
-    assert 'kubernetes. Что такое Deployment?' not in qs
+    assert {'Аббревиатура ACID, как расшифровывается?', 'Что такое inode?',
+            'Что такое pod?', 'keepalived'} <= qs
     for item in data:
-        assert set(item.keys()) == {'question', 'answer'}
+        assert set(item.keys()) == {'question', 'answer', 'id', 'category'}
+        assert item['category'] in ('base', 'kubernetes')
 
 
 def test_random_main_returns_question_and_answer(client):
@@ -100,15 +112,31 @@ def test_random_main_returns_question_and_answer(client):
         assert data['answer']
 
 
+def test_file_without_header_uses_stem():
+    from app.questions import _parse_content
+
+    item = _parse_content("Keepalived — это ПО.\n", 'keepalived')
+    assert item['question'] == 'keepalived'
+    assert item['answer'] == 'Keepalived — это ПО.'
+
+
+def test_code_block_header_is_not_a_question():
+    from app.questions import _parse_content
+
+    item = _parse_content(K8S_POD, 'pod')
+    assert item['question'] == 'Что такое pod?'
+    assert 'kubectl get pods' in item['answer']
+
+
 # ---------- колода ----------
 
 def test_deck_no_repeats_until_wrapped(client):
-    # В main.md два вопроса: за первый круг должны выдать оба без повторов
-    seen = [client.get('/api/random').get_json()['question'] for _ in range(2)]
-    assert set(seen) == {'Что такое inode?', 'Что такое pod?'}
-    # третий — уже новый круг перемешанной колоды
-    third = client.get('/api/random').get_json()
-    assert third['position'] == 0
+    # Всего 4 вопроса: за первый круг должны выдать все без повторов
+    seen = {client.get('/api/random').get_json()['question'] for _ in range(4)}
+    assert len(seen) == 4
+    # пятый — уже новый круг перемешанной колоды
+    fifth = client.get('/api/random').get_json()
+    assert fifth['position'] == 0
 
 
 def test_deck_back_returns_previous_question(client):
@@ -133,10 +161,9 @@ def test_deck_rebuilt_when_file_changes(client, tmp_path):
     assert first['position'] == 0
     client.get('/api/random')  # углубляемся в колоду
 
-    # Обновляем файл-источник — колода пересобирается, прогресс сбрасывается
-    (tmp_path / 'main.md').write_text(
-        MAIN_MD + "\n---\n\n# Что такое TCP?\n- Transport Control Protocol.\n",
-        encoding='utf-8',
+    # Новый файл в разделе — колода пересобирается, прогресс сбрасывается
+    (tmp_path / 'base' / 'tcp.md').write_text(
+        "# Что такое TCP?\n- Transport Control Protocol.\n", encoding='utf-8',
     )
     resp = client.get('/api/random').get_json()
     assert resp['position'] == 0
@@ -176,7 +203,8 @@ def test_qanda_section(client):
     assert resp.status_code == 200
     data = resp.get_json()
     assert len(data) == 2
-    assert all(item['question'].startswith('kubernetes.') for item in data)
+    assert {item['id'] for item in data} == {'acid', 'inode'}
+    assert all(item['category'] == 'base' for item in data)
 
 
 def test_random_section(client):
@@ -185,7 +213,7 @@ def test_random_section(client):
         assert resp.status_code == 200
         data = resp.get_json()
         assert data['success'] is True
-        assert data['question'].startswith('kubernetes.')
+        assert data['category'] == 'base'
 
 
 def test_random_missing_section_returns_404(client):

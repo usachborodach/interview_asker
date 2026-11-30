@@ -5,10 +5,20 @@
 
 ## Как это работает
 
-- Вопросы и ответы лежат в директории `QANDA_DIR` (по умолчанию `/root/qanda/qanda`),
-  по одному файлу на раздел: `main.md`, `base.md`, `docker.md`, …
-- `main.md` — основной набор. Он питает `/`, `/api/random`, `/qanda`.
-- Любой другой `<name>.md` автоматически доступен как раздел:
+- Вопросы и ответы лежат в директории `QANDA_DIR` (по умолчанию `/root/qanda/qanda`):
+  по поддиректории на раздел, в ней по `.md`-файлу на вопрос:
+
+  ```
+  qanda/
+    base/
+      acid.md
+      inode.md
+    kubernetes/
+      pod.md
+  ```
+
+- «main» — это объединение всех разделов, оно питает `/`, `/api/random`, `/qanda`.
+- Любой каталог `<name>` автоматически доступен как раздел:
   - HTML-страница: `/<name>` (например, `/base`)
   - вопросы из колоды: `/api/<name>/random` и `/api/<name>/back`
   - JSON-выгрузка: `/qanda/<name>`
@@ -35,23 +45,21 @@
 
 ## Формат файла
 
-Один файл — набор блоков, разделённых `\n\n---\n\n`:
+Один файл — один вопрос. Первая непустая строка — заголовок с вопросом,
+остальное — ответ в markdown:
 
 ```
 # kubernetes. Что такое pod?
 - под это объект, описывающий запуск контейнеров на ноде
 - минимальная единица планирования
-
----
-
-# kubernetes. Что такое Deployment?
-- контроллер над ReplicaSet'ами
-- умеет rolling update, rollback
 ```
 
-- Вопрос — первая строка блока, начинающаяся с `#` (решётка и пробелы обрезаются).
-- Ответ — всё остальное в блоке, в markdown.
-- Блоки без `#` в первой строке игнорируются.
+- Решётка и пробелы из заголовка обрезаются.
+- Если заголовка нет, вопросом служит имя файла без расширения
+  (`keepalived.md` → «keepalived», дефисы/подчёркивания → пробелы).
+- `#` внутри текста (комментарии в коде) вопросом не становится —
+  смотрим только первую непустую строку.
+- В JSON к `question`/`answer` добавляются `id` (имя файла) и `category` (раздел).
 
 ## Требования
 
@@ -82,23 +90,24 @@ python3 -c "import secrets; print(secrets.token_hex(32))"
 | Переменная | По умолчанию | Назначение |
 |---|---|---|
 | `SECRET_KEY` | `dev-key-change-in-production` | секрет Flask |
-| `QANDA_DIR` | `/root/qanda/qanda` | директория с `*.md` (main + разделы) |
+| `QANDA_DIR` | `/root/qanda/qanda` | директория с каталогами разделов (`base/`, `kubernetes/`, …) |
 | `ML_HANDBOOK_PATH` | `/root/ML-AI-Engineer-Interview-Handbook/ultimate_ml_rag_300_interview_handbook.md` | справочник для `/Drewz1312-ml` |
 
 ## Наполнение
 
-Просто положите `.md`-файлы в `QANDA_DIR`. Основной — `main.md`.
-Добавили `docker.md` — раздел сразу доступен по `/docker`, перезапуск не нужен:
-первый запрос после правки перечитает файл по изменившемуся `mtime`.
+Просто положите `.md`-файлы в каталог раздела. Добавили `qanda/docker/pod.md` —
+вопрос сразу в колоде; создали каталог `docker/` с файлами — раздел сразу доступен
+по `/docker`. Перезапуск не нужен: первый запрос после правки перечитает файлы
+по изменившемуся `mtime`.
 
 Проверить из CLI:
 
 ```bash
-flask --app wsgi list-sections           # перечислить все .md + число вопросов
-flask --app wsgi count-questions         # main.md
-flask --app wsgi count-questions base    # base.md
-flask --app wsgi show-random             # случайный из main.md
-flask --app wsgi show-random base        # случайный из base.md
+flask --app wsgi list-sections           # перечислить разделы + число вопросов
+flask --app wsgi count-questions         # всего по всем разделам
+flask --app wsgi count-questions base    # только base
+flask --app wsgi show-random             # случайный изо всех разделов
+flask --app wsgi show-random base        # случайный из base
 ```
 
 ## Локальный запуск
@@ -138,11 +147,11 @@ Gunicorn запускает 2 воркера. У каждого свой кеш 
 
 | Метод | Путь | Что отдаёт |
 |---|---|---|
-| `GET` | `/` | HTML, вопросы из `main.md` |
-| `GET` | `/api/random` | следующий вопрос из колоды `main.md`: `{success, question, answer, position}` |
-| `GET` | `/api/back` | предыдущий вопрос колоды `main.md` (на первом — остаётся на нём) |
-| `GET` | `/qanda` | все из `main.md`: `[{question, answer}, …]` |
-| `GET` | `/<section>` | HTML-страница раздела (`<section>.md` должен существовать) |
+| `GET` | `/` | HTML, вопросы из всех разделов |
+| `GET` | `/api/random` | следующий вопрос из общей колоды (все разделы): `{success, id, category, question, answer, position}` |
+| `GET` | `/api/back` | предыдущий вопрос общей колоды (на первом — остаётся на нём) |
+| `GET` | `/qanda` | все вопросы: `[{id, category, question, answer}, …]` |
+| `GET` | `/<section>` | HTML-страница раздела (каталог `<section>/` должен существовать) |
 | `GET` | `/api/<section>/random` | следующий вопрос из колоды раздела |
 | `GET` | `/api/<section>/back` | предыдущий вопрос из колоды раздела |
 | `GET` | `/qanda/<section>` | JSON раздела |
@@ -154,10 +163,11 @@ Gunicorn запускает 2 воркера. У каждого свой кеш 
 
 ```bash
 curl -s https://interviewasker.usachborodach.ru/qanda | jq 'length'
-# 340
+# 154
 
 curl -s https://interviewasker.usachborodach.ru/qanda/base | jq '.[0]'
-# {"question": "kubernetes. Что такое Deployment?", "answer": "- контроллер..."}
+# {"question": "Аббревиатура ACID, как расшифровывается?", "answer": "- ...",
+#  "id": "acid", "category": "base"}
 
 curl -s https://interviewasker.usachborodach.ru/api/base/random | jq
 # {"success": true, "question": "...", "answer": "...", "position": 3}
@@ -167,8 +177,7 @@ curl -s https://interviewasker.usachborodach.ru/api/ml/random | jq
 #  "question": "Как работает техника HyDE...", "answer": "1. ..."}
 ```
 
-Порядок в `/qanda` и `/qanda/<section>` — как в файле. Формат `[{question, answer}, …]`
-совпадает с тем, что раньше хранилось в Mongo — потребителям ничего менять не нужно.
+Порядок в `/qanda` и `/qanda/<section>` — по разделам, внутри раздела по имени файла.
 
 ## Роутинг: важное
 
@@ -176,7 +185,7 @@ curl -s https://interviewasker.usachborodach.ru/api/ml/random | jq
   `/Drewz1312-ml` и `/api/...` — Werkzeug отдаёт приоритет статическим сегментам.
 - Имя раздела валидируется регуляркой `[A-Za-z0-9_-]+`, так что `../etc/passwd`
   и подобное отбивается с `404` ещё до любого обращения к файловой системе.
-- Если `<section>.md` не существует — `404`.
+- Если каталога `<section>/` нет (или в нём нет `.md`-файлов) — `404`.
 
 ## Запуск тестов
 
